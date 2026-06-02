@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SimuMech – E-Jobsheet Interaktif Mekatronika</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Mono:wght@400;600&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'steel': {
+              950: '#0a0d12', 900: '#111827', 800: '#1c2535',
+              700: '#253044', 600: '#334155', 500: '#475569',
+              400: '#94a3b8', 300: '#cbd5e1', 200: '#e2e8f0', 100: '#f1f5f9',
+            },
+            'volt':  { DEFAULT: '#f97316', light: '#fdba74', dark: '#c2410c' },
+            'arc':   { DEFAULT: '#3b82f6', light: '#93c5fd', dark: '#1d4ed8' },
+          },
+          fontFamily: {
+            display: ['Syne', 'sans-serif'],
+            body:    ['DM Sans', 'sans-serif'],
+            mono:    ['IBM Plex Mono', 'monospace'],
+          },
+        }
+      }
+    }
+  </script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background-color: #0a0d12;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #111827; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b82f6; }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      pointer-events: none; z-index: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+      opacity: 0.6;
+    }
+
+    .grid-bg {
+      background-image:
+        linear-gradient(rgba(59,130,246,.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(59,130,246,.07) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    .menu-item {
+      transition: all .2s ease;
+      border-left: 3px solid transparent;
+      cursor: pointer;
+    }
+    .menu-item:hover  { border-left-color: #3b82f6; background: rgba(59,130,246,.08); }
+    .menu-item.active { border-left-color: #f97316; background: rgba(249,115,22,.1); }
+    .menu-item.active .item-num { color: #f97316; }
+    .menu-item .item-num { font-family: 'IBM Plex Mono', monospace; font-size: .7rem; color: #475569; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 2px 10px; border-radius: 9999px;
+      font-family: 'IBM Plex Mono', monospace; font-size: .65rem; font-weight: 600;
+      letter-spacing: .05em; text-transform: uppercase;
+    }
+
+    /* Step card */
+    .step-card { position: relative; padding-left: 2.5rem; }
+    .step-card::before {
+      content: attr(data-step);
+      position: absolute; left: 0; top: 0;
+      width: 1.75rem; height: 1.75rem;
+      background: #1c2535; border: 2px solid #3b82f6;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'IBM Plex Mono', monospace; font-size: .7rem; font-weight: 600; color: #3b82f6;
+    }
+    .step-card::after {
+      content: '';
+      position: absolute; left: .875rem; top: 1.75rem;
+      width: 2px; height: calc(100% + .75rem);
+      background: linear-gradient(to bottom, #334155, transparent);
+    }
+    .step-card:last-child::after { display: none; }
+
+    /* Code block */
+    .code-block {
+      font-family: 'IBM Plex Mono', monospace; font-size: .8rem;
+      background: #060911; border: 1px solid #1c2535;
+      border-radius: .5rem; padding: 1.25rem;
+      overflow-x: auto; white-space: pre;
+      line-height: 1.7; color: #e2e8f0;
+    }
+    .kw  { color: #93c5fd; }
+    .fn  { color: #fdba74; }
+    .cm  { color: #475569; font-style: italic; }
+    .num { color: #a5f3fc; }
+    .str { color: #86efac; }
+
+    /* Simulator embed */
+    .sim-frame {
+      background: #060911;
+      border: 2px dashed #253044;
+      border-radius: .75rem;
+      min-height: 480px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; overflow: hidden;
+    }
+    .sim-frame iframe { width: 100%; height: 100%; min-height: 480px; border: none; border-radius: .6rem; }
+
+    /* Quiz option */
+    .quiz-option {
+      display: flex; align-items: center; gap: 12px;
+      border: 1px solid #1c2535;
+      background: rgba(17,24,39,0.6);
+      padding: 10px 16px; border-radius: 10px;
+      cursor: pointer; transition: all .15s;
+      font-size: .875rem; color: #cbd5e1;
+      user-select: none;
+    }
+    .quiz-option:hover { border-color: #3b82f6; background: rgba(59,130,246,.06); }
+    .quiz-option.selected { border-color: #f97316; background: rgba(249,115,22,.08); color: #fff; }
+    .quiz-option.correct  { border-color: #22c55e !important; background: rgba(34,197,94,.12) !important; color: #86efac !important; }
+    .quiz-option.wrong    { border-color: #ef4444 !important; background: rgba(239,68,68,.12) !important; color: #fca5a5 !important; }
+    .quiz-option .opt-marker {
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 2px solid #334155; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .7rem; font-family: 'IBM Plex Mono', monospace;
+      transition: all .15s;
+    }
+    .quiz-option.selected .opt-marker { border-color: #f97316; background: #f97316; color: #fff; }
+    .quiz-option.correct  .opt-marker { border-color: #22c55e; background: #22c55e; color: #fff; }
+    .quiz-option.wrong    .opt-marker { border-color: #ef4444; background: #ef4444; color: #fff; }
+
+    /* Quiz result banner */
+    .quiz-result-banner {
+      border-radius: 12px; padding: 16px 20px;
+      display: flex; align-items: center; gap: 14px;
+      font-weight: 600; font-size: .9rem;
+    }
+    .quiz-result-banner.pass { background: rgba(34,197,94,.12); border: 1px solid #22c55e40; color: #86efac; }
+    .quiz-result-banner.fail { background: rgba(239,68,68,.12); border: 1px solid #ef444440; color: #fca5a5; }
+
+    /* Nav link */
+    .nav-link { position: relative; transition: color .15s; cursor: pointer; }
+    .nav-link::after {
+      content: ''; position: absolute; bottom: -3px; left: 0; right: 0;
+      height: 2px; background: #f97316; transform: scaleX(0); transition: transform .2s;
+    }
+    .nav-link.active-nav::after { transform: scaleX(1); }
+    .nav-link.active-nav { color: #f97316; }
+
+    @keyframes fadeUp { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+    .fade-up { animation: fadeUp .4s ease forwards; }
+
+    .pulse-dot { animation: pulseDot 1.6s ease-in-out infinite; }
+    @keyframes pulseDot { 0%,100% { opacity:1; } 50% { opacity:.3; } }
+
+    .copy-btn.copied { background: #14532d !important; border-color: #22c55e !important; color: #86efac !important; }
+
+    .layout-grid {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      min-height: calc(100vh - 64px);
+    }
+    @media (max-width: 768px) {
+      .layout-grid { grid-template-columns: 1fr; }
+      #sidebar { display: none; }
+      #sidebar.open { display: block; }
+    }
+  </style>
+</head>
+<body class="relative z-10">
+
+<!-- HEADER -->
+<header class="sticky top-0 z-50 h-16 border-b border-steel-800 bg-steel-950/90 backdrop-blur-md flex items-center px-4 lg:px-8 gap-4">
+  <div class="flex items-center gap-2 mr-6">
+    <div class="w-8 h-8 rounded-lg bg-arc flex items-center justify-center flex-shrink-0">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="2" width="8" height="8" rx="1"/><rect x="14" y="2" width="8" height="8" rx="1"/>
+        <rect x="2" y="14" width="8" height="8" rx="1"/><rect x="14" y="14" width="8" height="8" rx="1"/>
+        <line x1="10" y1="6" x2="14" y2="6"/><line x1="10" y1="18" x2="14" y2="18"/>
+        <line x1="6" y1="10" x2="6" y2="14"/><line x1="18" y1="10" x2="18" y2="14"/>
+      </svg>
+    </div>
+    <span class="font-display text-xl text-white tracking-tight">Simu<span class="text-volt">Mech</span></span>
+  </div>
+
+  <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-steel-400">
+    <span id="nav-jobsheet" class="nav-link active-nav py-1" onclick="switchCategory('jobsheet')">E-Jobsheet</span>
+    <span id="nav-materi" class="nav-link py-1" onclick="switchCategory('materi')">Materi Teori</span>
+  </nav>
+
+  <div class="ml-auto flex items-center gap-3">
+    <span class="hidden sm:flex items-center gap-1.5 text-xs text-steel-500">
+      <span class="w-2 h-2 rounded-full bg-green-500 pulse-dot"></span>
+      Sistem Integrasi Aktif
+    </span>
+    <button class="md:hidden p-2 rounded-lg bg-steel-800 text-steel-300" onclick="toggleSidebar()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<!-- LAYOUT -->
+<div class="layout-grid" id="mainLayout">
+
+  <!-- SIDEBAR -->
+  <aside id="sidebar" class="grid-bg border-r border-steel-800 bg-steel-950/60 overflow-y-auto">
+    <div class="flex md:hidden border-b border-steel-800 bg-steel-950 p-2 gap-1 sticky top-0 z-10">
+      <button onclick="switchCategory('jobsheet')" id="mob-jobsheet" class="flex-1 text-center py-1.5 text-xs font-semibold rounded bg-steel-800 text-volt">Jobsheet</button>
+      <button onclick="switchCategory('materi')" id="mob-materi" class="flex-1 text-center py-1.5 text-xs font-semibold rounded bg-transparent text-steel-400">Materi</button>
+    </div>
+
+    <div class="p-4">
+      <p id="sidebarTitle" class="text-xs font-mono text-steel-600 uppercase tracking-widest mb-3 px-1">Daftar Modul</p>
+      <div id="dynamicList"></div>
+
+      <div class="my-4 border-t border-steel-800"></div>
+      <p class="text-xs font-mono text-steel-600 uppercase tracking-widest mb-3 px-1">Status Progres</p>
+      <div class="rounded-lg bg-steel-900 border border-steel-800 p-3">
+        <div class="flex justify-between text-xs text-steel-400 mb-2">
+          <span id="progLabel">Penyelesaian</span>
+          <span id="progressText" class="text-volt font-semibold">1 / 7</span>
+        </div>
+        <div class="h-1.5 bg-steel-800 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-volt rounded-full" style="width:14.2%"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="overflow-y-auto" id="mainContent">
+    <div class="max-w-4xl mx-auto px-4 lg:px-8 py-8 fade-up" id="moduleContent"></div>
+  </main>
+</div>
+
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   DATA: JOBSHEETS
+═══════════════════════════════════════════════════════════ */
+const jobsheets = {
+  1: {
+    id: '01', title: 'Mengedipkan LED (Blink)', subtitle: 'Arduino Uno – Dasar Output Digital',
+    badge: 'Pemula', badgeColor: 'bg-green-900/60 text-green-400 border border-green-800', durasi: '60 mnt',
+    tujuan: [
+      'Memahami konsep output digital pada mikrokontroler Arduino.',
+      'Mampu mengonfigurasi pin digital sebagai OUTPUT menggunakan fungsi pinMode().',
+      'Mampu mengendalikan nyala dan mati sebuah LED menggunakan fungsi digitalWrite().'
+    ],
+    alatBahan: [
+      { nama: 'Arduino Uno R3', jml: '1 buah' },
+      { nama: 'LED Red 5mm', jml: '1 buah' },
+      { nama: 'Resistor 220Ω', jml: '1 buah' },
+      { nama: 'Breadboard & Kabel Jumper', jml: 'Secukupnya' }
+    ],
+    langkah: [
+      { judul: 'Siapkan Rangkaian', isi: 'Hubungkan kaki panjang (anoda) LED ke pin 13 Arduino melalui resistor 220Ω. Hubungkan kaki pendek (katoda) LED ke pin GND.' },
+      { judul: 'Buka Arduino IDE', isi: 'Jalankan Arduino IDE, buat sketch baru, dan masukkan kode program di bawah ini.' },
+      { judul: 'Verifikasi & Upload', isi: 'Klik tombol Verify (✓) lalu klik Upload (→). Pastikan port COM sesuai dengan Arduino yang terpasang.' }
+    ],
+    simulatorSrc: `<iframe src="https://wokwi.com/projects/new/arduino-uno" title="Wokwi – LED Blink" allow="fullscreen"></iframe>`,
+    kode: `<span class="cm">// Modul 01: LED Blink</span>
+<span class="kw">const int</span> LED_PIN = <span class="num">13</span>;
+
+<span class="fn">void</span> <span class="fn">setup</span>() {
+  <span class="fn">pinMode</span>(LED_PIN, OUTPUT);
+}
+
+<span class="fn">void</span> <span class="fn">loop</span>() {
+  <span class="fn">digitalWrite</span>(LED_PIN, HIGH);
+  <span class="fn">delay</span>(<span class="num">1000</span>);
+  <span class="fn">digitalWrite</span>(LED_PIN, LOW);
+  <span class="fn">delay</span>(<span class="num">1000</span>);
+}`,
+    kodePlain: `const int LED_PIN = 13;\n\nvoid setup() {\n  pinMode(LED_PIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_PIN, HIGH);\n  delay(1000);\n  digitalWrite(LED_PIN, LOW);\n  delay(1000);\n}`,
+    kuis: [
+      {
+        q: 'Fungsi konfigurasi manakah yang wajib dijalankan untuk mengatur mode pin sebagai OUTPUT?',
+        opts: ['digitalWrite()', 'pinMode()', 'analogRead()', 'Serial.begin()'],
+        benar: 1
+      },
+      {
+        q: 'Berapakah nilai resistansi optimal untuk membatasi arus LED pada tegangan 5V agar tidak terbakar?',
+        opts: ['10kΩ', '1MΩ', '220Ω', '47Ω'],
+        benar: 2
+      },
+      {
+        q: 'Perintah apa yang digunakan untuk menyalakan LED yang terhubung ke pin digital?',
+        opts: ['analogWrite(pin, 255)', 'digitalWrite(pin, HIGH)', 'pinMode(pin, HIGH)', 'ledOn(pin)'],
+        benar: 1
+      }
+    ]
+  },
+  2: {
+    id: '02', title: 'Sensor Jarak Ultrasonic', subtitle: 'HC-SR04 – Membaca Jarak Objek',
+    badge: 'Menengah', badgeColor: 'bg-arc-dark/60 text-arc-light border border-arc-dark', durasi: '90 mnt',
+    tujuan: [
+      'Memahami prinsip kerja sensor ultrasonic HC-SR04 dalam mengukur jarak.',
+      'Mampu membaca sinyal ECHO menggunakan fungsi pulseIn().',
+      'Mengkonversi waktu tempuh gelombang menjadi satuan centimeter (cm).'
+    ],
+    alatBahan: [
+      { nama: 'Arduino Uno R3', jml: '1 buah' },
+      { nama: 'Sensor Ultrasonic HC-SR04', jml: '1 buah' },
+      { nama: 'Kabel Jumper Male-Male', jml: '4 buah' }
+    ],
+    langkah: [
+      { judul: 'Hubungkan Sensor', isi: 'Sambungkan VCC ke 5V, GND ke GND, pin TRIG ke Pin 9, dan pin ECHO ke Pin 10 Arduino.' },
+      { judul: 'Upload & Monitor', isi: 'Upload kode ke Arduino, buka Serial Monitor (9600 baud) untuk melihat hasil pembacaan jarak secara real-time.' }
+    ],
+    simulatorSrc: `<iframe src="https://wokwi.com/projects/new/arduino-uno" title="Wokwi – HC-SR04" allow="fullscreen"></iframe>`,
+    kode: `<span class="cm">// Modul 02: Sensor Jarak HC-SR04</span>
+<span class="kw">const int</span> TRIG_PIN = <span class="num">9</span>;
+<span class="kw">const int</span> ECHO_PIN = <span class="num">10</span>;
+
+<span class="fn">void</span> <span class="fn">setup</span>() {
+  <span class="fn">Serial.begin</span>(<span class="num">9600</span>);
+  <span class="fn">pinMode</span>(TRIG_PIN, OUTPUT);
+  <span class="fn">pinMode</span>(ECHO_PIN, INPUT);
+}
+
+<span class="fn">void</span> <span class="fn">loop</span>() {
+  <span class="fn">digitalWrite</span>(TRIG_PIN, LOW);
+  <span class="fn">delayMicroseconds</span>(<span class="num">2</span>);
+  <span class="fn">digitalWrite</span>(TRIG_PIN, HIGH);
+  <span class="fn">delayMicroseconds</span>(<span class="num">10</span>);
+  <span class="fn">digitalWrite</span>(TRIG_PIN, LOW);
+
+  <span class="kw">long</span> durasi = <span class="fn">pulseIn</span>(ECHO_PIN, HIGH);
+  <span class="kw">float</span> jarak = durasi / <span class="num">58.0</span>;
+
+  <span class="fn">Serial.print</span>(<span class="str">"Jarak: "</span>); <span class="fn">Serial.print</span>(jarak); <span class="fn">Serial.println</span>(<span class="str">" cm"</span>);
+  <span class="fn">delay</span>(<span class="num">500</span>);
+}`,
+    kodePlain: `const int TRIG_PIN = 9;\nconst int ECHO_PIN = 10;\n\nvoid setup() {\n  Serial.begin(9600);\n  pinMode(TRIG_PIN, OUTPUT);\n  pinMode(ECHO_PIN, INPUT);\n}\n\nvoid loop() {\n  digitalWrite(TRIG_PIN, LOW);\n  delayMicroseconds(2);\n  digitalWrite(TRIG_PIN, HIGH);\n  delayMicroseconds(10);\n  digitalWrite(TRIG_PIN, LOW);\n\n  long durasi = pulseIn(ECHO_PIN, HIGH);\n  float jarak = durasi / 58.0;\n\n  Serial.print("Jarak: "); Serial.print(jarak); Serial.println(" cm");\n  delay(500);\n}`,
+    kuis: [
+      {
+        q: 'Konstanta pembagi waktu yang benar untuk konversi pulsa menjadi satuan cm pada HC-SR04 adalah...',
+        opts: ['29.1', '58.0', '116.0', '340.0'],
+        benar: 1
+      },
+      {
+        q: 'Pin mana pada HC-SR04 yang berfungsi MENGIRIM gelombang ultrasonik?',
+        opts: ['VCC', 'ECHO', 'GND', 'TRIG'],
+        benar: 3
+      },
+      {
+        q: 'Fungsi Arduino apa yang digunakan untuk mengukur durasi pulsa sinyal ECHO?',
+        opts: ['analogRead()', 'digitalRead()', 'pulseIn()', 'millis()'],
+        benar: 2
+      }
+    ]
+  },
+  3: {
+    id: '03', title: 'Kontrol Servo Motor', subtitle: 'SG90 – PWM & Posisi Sudut',
+    badge: 'Menengah', badgeColor: 'bg-arc-dark/60 text-arc-light border border-arc-dark', durasi: '90 mnt',
+    tujuan: [
+      'Memahami prinsip kerja motor servo berbasis kontrol PWM.',
+      'Mampu mengintegrasikan library Servo.h bawaan Arduino.',
+      'Mampu menggerakkan posisi sudut poros servo dari 0° sampai 180°.'
+    ],
+    alatBahan: [
+      { nama: 'Arduino Uno R3', jml: '1 buah' },
+      { nama: 'Motor Servo SG90', jml: '1 buah' },
+      { nama: 'Kabel Jumper', jml: '3 buah' }
+    ],
+    langkah: [
+      { judul: 'Hubungkan Servo', isi: 'Kabel merah ke 5V, cokelat ke GND, dan kabel oranye (sinyal) ke Pin 9 Arduino.' },
+      { judul: 'Eksperimen Sweep', isi: 'Upload kode di bawah untuk melihat gerakan bolak-balik (sweep) otomatis dari 0° ke 180°.' }
+    ],
+    simulatorSrc: `<iframe src="https://wokwi.com/projects/new/arduino-uno" title="Wokwi – Servo SG90" allow="fullscreen"></iframe>`,
+    kode: `<span class="kw">#include</span> <span class="str">&lt;Servo.h&gt;</span>
+
+<span class="fn">Servo</span> myServo;
+
+<span class="fn">void</span> <span class="fn">setup</span>() {
+  myServo.<span class="fn">attach</span>(<span class="num">9</span>);
+}
+
+<span class="fn">void</span> <span class="fn">loop</span>() {
+  myServo.<span class="fn">write</span>(<span class="num">0</span>);   <span class="fn">delay</span>(<span class="num">1000</span>);
+  myServo.<span class="fn">write</span>(<span class="num">90</span>);  <span class="fn">delay</span>(<span class="num">1000</span>);
+  myServo.<span class="fn">write</span>(<span class="num">180</span>); <span class="fn">delay</span>(<span class="num">1000</span>);
+}`,
+    kodePlain: `#include <Servo.h>\n\nServo myServo;\n\nvoid setup() {\n  myServo.attach(9);\n}\n\nvoid loop() {\n  myServo.write(0);   delay(1000);\n  myServo.write(90);  delay(1000);\n  myServo.write(180); delay(1000);\n}`,
+    kuis: [
+      {
+        q: 'Berapa lebar pulsa rata-rata yang menggerakkan servo ke posisi tengah (90°)?',
+        opts: ['0.5 ms', '1.0 ms', '1.5 ms', '2.0 ms'],
+        benar: 2
+      },
+      {
+        q: 'Library bawaan Arduino yang digunakan untuk mengontrol motor servo adalah...',
+        opts: ['Motor.h', 'PWM.h', 'Servo.h', 'Stepper.h'],
+        benar: 2
+      },
+      {
+        q: 'Fungsi apa yang digunakan untuk menentukan posisi sudut servo?',
+        opts: ['myServo.attach()', 'myServo.write()', 'myServo.read()', 'myServo.speed()'],
+        benar: 1
+      }
+    ]
+  },
+  4: {
+    id: '04', title: 'Sensor Suhu DHT11 / DHT22', subtitle: 'Membaca Data Alam Sekitar',
+    badge: 'Menengah', badgeColor: 'bg-arc-dark/60 text-arc-light border border-arc-dark', durasi: '90 mnt',
+    tujuan: [
+      'Memahami komunikasi data satu kabel (Single-Bus) pada sensor DHT.',
+      'Mampu membaca data temperatur (°C) dan kelembaban ruangan (%RH).',
+      'Mampu memasang dan menggunakan library DHT dari Adafruit.'
+    ],
+    alatBahan: [
+      { nama: 'Arduino Uno R3', jml: '1 buah' },
+      { nama: 'Sensor DHT11 atau DHT22', jml: '1 buah' },
+      { nama: 'Resistor 10kΩ (Pull-up)', jml: '1 buah' }
+    ],
+    langkah: [
+      { judul: 'Rakit Komponen', isi: 'Hubungkan pin DATA sensor DHT ke Pin 2 Arduino. Pasang resistor 10kΩ antara VCC dan DATA sebagai pull-up.' },
+      { judul: 'Library Setup', isi: 'Pastikan sudah menginstal library "DHT sensor library" via Library Manager di Arduino IDE sebelum upload.' }
+    ],
+    simulatorSrc: `<iframe src="https://wokwi.com/projects/new/arduino-uno" title="Wokwi – DHT Sensor" allow="fullscreen"></iframe>`,
+    kode: `<span class="kw">#include</span> <span class="str">"DHT.h"</span>
+<span class="kw">#define</span> DHTPIN <span class="num">2</span>
+<span class="kw">#define</span> DHTTYPE DHT22
+
+<span class="fn">DHT</span> <span class="fn">dht</span>(DHTPIN, DHTTYPE);
+
+<span class="fn">void</span> <span class="fn">setup</span>() {
+  <span class="fn">Serial.begin</span>(<span class="num">9600</span>);
+  dht.<span class="fn">begin</span>();
+}
+
+<span class="fn">void</span> <span class="fn">loop</span>() {
+  <span class="kw">float</span> h = dht.<span class="fn">readHumidity</span>();
+  <span class="kw">float</span> t = dht.<span class="fn">readTemperature</span>();
+  <span class="fn">Serial.print</span>(<span class="str">"Lembab: "</span>); <span class="fn">Serial.print</span>(h);
+  <span class="fn">Serial.print</span>(<span class="str">"% | Suhu: "</span>); <span class="fn">Serial.print</span>(t); <span class="fn">Serial.println</span>(<span class="str">"C"</span>);
+  <span class="fn">delay</span>(<span class="num">2000</span>);
+}`,
+    kodePlain: `#include "DHT.h"\n#define DHTPIN 2\n#define DHTTYPE DHT22\n\nDHT dht(DHTPIN, DHTTYPE);\n\nvoid setup() {\n  Serial.begin(9600);\n  dht.begin();\n}\n\nvoid loop() {\n  float h = dht.readHumidity();\n  float t = dht.readTemperature();\n  Serial.print("Lembab: "); Serial.print(h);\n  Serial.print("% | Suhu: "); Serial.print(t); Serial.println("C");\n  delay(2000);\n}`,
+    kuis: [
+      {
+        q: 'Berapa jeda waktu sampling minimal yang direkomendasikan untuk sensor DHT agar data valid?',
+        opts: ['10 ms', '100 ms', '500 ms', '2000 ms'],
+        benar: 3
+      },
+      {
+        q: 'Resistor apakah yang dipasang antara pin VCC dan DATA sensor DHT?',
+        opts: ['220Ω (seri)', '10kΩ (pull-up)', '1kΩ (pull-down)', '47kΩ (seri)'],
+        benar: 1
+      },
+      {
+        q: 'Fungsi apa yang digunakan untuk membaca nilai suhu (Celsius) dari objek DHT?',
+        opts: ['dht.readHumidity()', 'dht.temperature()', 'dht.readTemperature()', 'dht.getTemp()'],
+        benar: 2
+      }
+    ]
+  },
+  5: {
+    id: '05', title: 'Karakter LCD 16x2 via I2C', subtitle: 'Menampilkan Teks Alfanumerik',
+    badge: 'Menengah', badgeColor: 'bg-arc-dark/60 text-arc-light border border-arc-dark', durasi: '90 mnt',
+    tujuan: [
+      'Memahami protokol komunikasi serial I2C (SDA & SCL).',
+      'Menghemat penggunaan pin output mikrokontroler menggunakan modul PCF8574.',
+      'Menampilkan visualisasi string teks dinamis pada baris layar LCD.'
+    ],
+    alatBahan: [
+      { nama: 'Arduino Uno R3', jml: '1 buah' },
+      { nama: 'LCD 16x2 + Driver I2C Backpack', jml: '1 buah' },
+      { nama: 'Kabel Jumper Female-Male', jml: '4 buah' }
+    ],
+    langkah: [
+      { judul: 'Sambungkan Jalur I2C', isi: 'Hubungkan pin SDA ke pin analog A4 Arduino, dan SCL ke pin analog A5 Arduino.' },
+      { judul: 'Cek Alamat I2C', isi: 'Secara standar alamat backpack I2C adalah 0x27 atau 0x3F. Sesuaikan pada inisialisasi kode.' }
+    ],
+    simulatorSrc: `<iframe src="https://wokwi.com/projects/new/arduino-uno" title="Wokwi – LCD I2C" allow="fullscreen"></iframe>`,
+    kode: `<span class="kw">#include</span> <span class="str">&lt;Wire.h&gt;</span>
+<span class="kw">#include</span> <span class="str">&lt;LiquidCrystal_I2C.h&gt;</span>
+
+<span class="fn">LiquidCrystal_I2C</span> <span class="fn">lcd</span>(<span class="num">0x27</span>, <span class="num">16</span>, <span class="num">2</span>);
+
+<span class="fn">void</span> <span class="fn">setup</span>() {
+  lcd.<span class="fn">init</span>();
+  lcd.<span class="fn">backlight</span>();
+  lcd.<span class="fn">setCursor</span>(<span class="num">0</span>, <span class="num">0</span>);
+  lcd.<span class="fn">print</span>(<span class="str">"SimuMech Device"</span>);
+  lcd.<span class="fn">setCursor</span>(<span class="num">0</span>, <span class="num">1</span>);
+  lcd.<span class="fn">print</span>(<span class="str">"I2C Active OK!"</span>);
+}
+
+<span class="fn">void</span> <span class="fn">loop</span>() { }`,
+    kodePlain: `#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\n\nLiquidCrystal_I2C lcd(0x27, 16, 2);\n\nvoid setup() {\n  lcd.init();\n  lcd.backlight();\n  lcd.setCursor(0, 0);\n  lcd.print("SimuMech Device");\n  lcd.setCursor(0, 1);\n  lcd.print("I2C Active OK!");\n}\n\nvoid loop() { }`,
+    kuis: [
+      {
+        q: 'Manakah pin default jalur SDA pada Arduino Uno untuk komunikasi I2C?',
+        opts: ['Pin D2', 'Pin A5', 'Pin A4', 'Pin D13'],
+        benar: 2
+      },
+      {
+        q: 'Berapa alamat I2C standar yang paling umum digunakan pada backpack LCD 16x2?',
+        opts: ['0x3A', '0x27', '0xFF', '0x10'],
+        benar: 1
+      },
+      {
+        q: 'Berapa jumlah kabel yang dibutuhkan untuk menghubungkan LCD via protokol I2C?',
+        opts: ['8 kabel data', '6 kabel', '4 kabel (VCC, GND, SDA, SCL)', '2 kabel saja'],
+        benar: 2
+      }
+    ]
+  },
+  6: {
+    id: '06', title: 'Driver Motor DC L298N', subtitle: 'Kontrol Arah Putaran & Kecepatan Aktuator',
+    badge: 'Mahir', badgeColor: 'bg-red-900/60 text-red-400 border border-red-800', durasi: '120 mnt',
+    tujuan: [
+      'Memahami konsep kerja rangkaian H-Bridge pada driver motor.',
+      'Mengatur arah putaran motor DC (Clockwise / Counter-Clockwise).',
+      'Mengatur regulasi kecepatan motor menggunakan sinyal PWM analogWrite().'
+    ],
+    alatBahan: [
+      { nama: 'Arduino Uno R3', jml: '1 buah' },
+      { nama: 'Driver Motor H-Bridge L298N', jml: '1 buah' },
+      { nama: 'Motor DC', jml: '1 buah' },
+      { nama: 'Catu Daya Eksternal 9V/12V', jml: '1 buah' }
+    ],
+    langkah: [
+      { judul: 'Hubungkan Driver', isi: 'Sambungkan IN1 ke pin 3, IN2 ke pin 4, dan cabut jumper ENA lalu hubungkan ke pin PWM 5.' },
+      { judul: 'Grounding Bersama', isi: 'Sangat penting! Hubungkan GND catu daya eksternal secara langsung ke pin GND Arduino untuk referensi tegangan bersama.' }
+    ],
+    simulatorSrc: `<iframe src="https://wokwi.com/projects/new/arduino-uno" title="Wokwi – L298N Motor" allow="fullscreen"></iframe>`,
+    kode: `<span class="kw">const int</span> IN1 = <span class="num">3</span>;
+<span class="kw">const int</span> IN2 = <span class="num">4</span>;
+<span class="kw">const int</span> ENA = <span class="num">5</span>;
+
+<span class="fn">void</span> <span class="fn">setup</span>() {
+  <span class="fn">pinMode</span>(IN1, OUTPUT);
+  <span class="fn">pinMode</span>(IN2, OUTPUT);
+  <span class="fn">pinMode</span>(ENA, OUTPUT);
+}
+
+<span class="fn">void</span> <span class="fn">loop</span>() {
+  <span class="cm">// Putar Kanan - Kecepatan Penuh</span>
+  <span class="fn">digitalWrite</span>(IN1, HIGH);
+  <span class="fn">digitalWrite</span>(IN2, LOW);
+  <span class="fn">analogWrite</span>(ENA, <span class="num">255</span>);
+  <span class="fn">delay</span>(<span class="num">3000</span>);
+
+  <span class="cm">// Putar Kiri - Kecepatan Setengah</span>
+  <span class="fn">digitalWrite</span>(IN1, LOW);
+  <span class="fn">digitalWrite</span>(IN2, HIGH);
+  <span class="fn">analogWrite</span>(ENA, <span class="num">150</span>);
+  <span class="fn">delay</span>(<span class="num">3000</span>);
+}`,
+    kodePlain: `const int IN1 = 3;\nconst int IN2 = 4;\nconst int ENA = 5;\n\nvoid setup() {\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  pinMode(ENA, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(IN1, HIGH);\n  digitalWrite(IN2, LOW);\n  analogWrite(ENA, 255);\n  delay(3000);\n\n  digitalWrite(IN1, LOW);\n  digitalWrite(IN2, HIGH);\n  analogWrite(ENA, 150);\n  delay(3000);\n}`,
+    kuis: [
+      {
+        q: 'Apa fungsi pin ENA pada driver motor L298N?',
+        opts: ['Menentukan arah putaran', 'Mengatur kecepatan motor via PWM', 'Sumber catu daya motor', 'Reset driver'],
+        benar: 1
+      },
+      {
+        q: 'Jika IN1=HIGH dan IN2=LOW, motor DC berputar ke arah...',
+        opts: ['Berhenti', 'Kiri (CCW)', 'Kanan (CW)', 'Bergantian'],
+        benar: 2
+      },
+      {
+        q: 'Mengapa GND catu daya eksternal harus dihubungkan ke GND Arduino?',
+        opts: ['Agar motor lebih cepat', 'Untuk referensi tegangan bersama agar sinyal logika terbaca benar', 'Mencegah korsleting', 'Tidak diperlukan'],
+        benar: 1
+      }
+    ]
+  },
+  7: {
+    id: '07', title: 'Internet of Things via MQTT', subtitle: 'Nirkabel Kontrol Jarak Jauh – ESP32',
+    badge: 'Mahir', badgeColor: 'bg-red-900/60 text-red-400 border border-red-800', durasi: '180 mnt',
+    tujuan: [
+      'Memahami arsitektur Internet of Things dengan protokol MQTT (Publish/Subscribe).',
+      'Mampu mengoneksikan chip ESP32 ke jaringan Wi-Fi lokal.',
+      'Mengirimkan data sensor ke broker MQTT publik (HiveMQ/Shiftr.io).'
+    ],
+    alatBahan: [
+      { nama: 'NodeMCU ESP32 Board', jml: '1 buah' },
+      { nama: 'Kabel Micro USB Data', jml: '1 buah' },
+      { nama: 'Akun MQTT Broker / Dashboard', jml: '1 Akses' }
+    ],
+    langkah: [
+      { judul: 'Ubah Board Manager', isi: 'Masuk ke Preferences Arduino IDE, instal package ESP32 dari espressif. Ubah tipe board ke ESP32 Dev Module.' },
+      { judul: 'Konfigurasi Wi-Fi SSID', isi: 'Ganti konstanta "SSID_WIFI" dan "PASS_WIFI" di kode program sesuai dengan hotspot milik Anda.' }
+    ],
+    simulatorSrc: `<iframe src="https://wokwi.com/projects/new/esp32" title="Wokwi – ESP32 MQTT" allow="fullscreen"></iframe>`,
+    kode: `<span class="kw">#include</span> <span class="str">&lt;WiFi.h&gt;</span>
+<span class="kw">#include</span> <span class="str">&lt;PubSubClient.h&gt;</span>
+
+<span class="kw">const char*</span> ssid     = <span class="str">"Hotspot_Anda"</span>;
+<span class="kw">const char*</span> password = <span class="str">"Sandi_Anda"</span>;
+<span class="kw">const char*</span> mqtt_server = <span class="str">"broker.hivemq.com"</span>;
+
+<span class="fn">WiFiClient</span> espClient;
+<span class="fn">PubSubClient</span> <span class="fn">client</span>(espClient);
+
+<span class="fn">void</span> <span class="fn">setup</span>() {
+  <span class="fn">Serial.begin</span>(<span class="num">115200</span>);
+  <span class="fn">WiFi.begin</span>(ssid, password);
+  <span class="cm">// Tunggu koneksi lalu hubungkan ke broker MQTT...</span>
+}
+
+<span class="fn">void</span> <span class="fn">loop</span>() {
+  client.<span class="fn">loop</span>(); <span class="cm">// Jaga koneksi pub/sub</span>
+}`,
+    kodePlain: `#include <WiFi.h>\n#include <PubSubClient.h>\n\nconst char* ssid = "Hotspot_Anda";\nconst char* password = "Sandi_Anda";\nconst char* mqtt_server = "broker.hivemq.com";\n\nWiFiClient espClient;\nPubSubClient client(espClient);\n\nvoid setup() {\n  Serial.begin(115200);\n  WiFi.begin(ssid, password);\n}\n\nvoid loop() {\n  client.loop();\n}`,
+    kuis: [
+      {
+        q: 'Komponen yang bertindak sebagai perantara/makelar pesan dalam arsitektur MQTT adalah...',
+        opts: ['Publisher', 'Subscriber', 'Broker', 'Client'],
+        benar: 2
+      },
+      {
+        q: 'Alamat broker MQTT publik gratis yang populer digunakan untuk pengembangan IoT adalah...',
+        opts: ['mqtt.arduino.cc', 'broker.hivemq.com', 'api.espressif.com', 'iot.google.com'],
+        benar: 1
+      },
+      {
+        q: 'Pada pola komunikasi MQTT, perangkat yang mengirimkan data sensor disebut...',
+        opts: ['Subscriber', 'Broker', 'Publisher', 'Router'],
+        benar: 2
+      }
+    ]
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════
+   DATA: MATERI TEORI
+═══════════════════════════════════════════════════════════ */
+const materis = {
+  1: { id: 'M01', title: 'Arsitektur Mikrokontroler', sub: 'Pengenalan Input/Output Digital & Register', isi: 'Mikrokontroler adalah komputer mini dalam satu chip IC yang berisi prosesor, memori, dan periferal I/O. Pada unit dasar digital output, status logika ditentukan oleh status tegangan tinggi (VCC) atau rendah (GND) melalui konfigurasi memori register internal. Arduino Uno menggunakan chip ATmega328P yang beroperasi pada frekuensi clock 16 MHz dengan memori Flash 32KB untuk penyimpanan program.' },
+  2: { id: 'M02', title: 'Prinsip Gelombang Ultrasonik', sub: 'Transmisi, Pantulan, dan Kecepatan Suara', isi: 'Sensor HC-SR04 memancarkan gelombang suara frekuensi tinggi (40 kHz). Gelombang merambat di udara bebas dengan kecepatan rata-rata 340 meter per detik pada suhu ruangan normal (~20°C). Waktu tempuh pantulan gelombang dari sensor ke objek dan kembali dihitung menggunakan interupsi waktu mikrodetik, kemudian dibagi konstanta 58 untuk mendapatkan jarak dalam satuan centimeter.' },
+  3: { id: 'M03', title: 'Pulse Width Modulation (PWM)', sub: 'Sinyal Kontrol Lebar Pulsa Mekatronika', isi: 'PWM mengatur daya rata-rata yang diterima komponen dengan cara memotong sinyal digital menjadi pulsa on dan off secara periodik. Rasio antara waktu sinyal HIGH terhadap total periode disebut Duty Cycle, dinyatakan dalam persen (0%–100%). Arduino Uno memiliki 6 pin PWM yang beroperasi pada frekuensi 490Hz/980Hz dengan resolusi 8-bit (nilai 0–255).' },
+  4: { id: 'M04', title: 'Protokol Bus Satu Kabel (1-Wire)', sub: 'Skema Sinkronisasi Transmisi Serial Komponen', isi: 'Protokol komunikasi Single-Bus yang digunakan sensor DHT mengirimkan data melalui satu jalur tunggal dengan referensi slot waktu yang ketat. Setiap bit data (0 atau 1) dibedakan berdasarkan durasi sinyal HIGH yang dikirimkan. Sensor DHT11 mampu membaca suhu 0-50°C dan kelembaban 20-90%RH, sedangkan DHT22 memiliki akurasi dan rentang yang lebih baik.' },
+  5: { id: 'M05', title: 'Komunikasi Inter-Integrated Circuit', sub: 'Arsitektur Bus I2C Master-Slave Dua Jalur', isi: 'I2C (Inter-Integrated Circuit) adalah protokol komunikasi serial yang menggunakan dua jalur kabel aktif: SDA (Serial Data) untuk transmisi data dan SCL (Serial Clock) untuk sinkronisasi. Setiap perangkat I2C memiliki alamat unik 7-bit yang memungkinkan hingga 128 perangkat berbeda tersambung dalam satu bus yang sama, jauh lebih efisien dibandingkan komunikasi paralel konvensional.' },
+  6: { id: 'M06', title: 'Teori Driver Motor & H-Bridge', sub: 'Pengendalian Arah Arus Induktif Beban Besar', isi: 'Rangkaian H-Bridge adalah konfigurasi empat sakelar transistor yang dapat mengubah arah aliran arus listrik menuju motor DC. Dengan mengaktifkan diagonal yang berlawanan, arah putaran motor dapat dibalik secara elektronik. Driver L298N mampu menangani beban hingga 2A per kanal dengan tegangan operasi hingga 46V, cocok untuk motor DC bertenaga sedang.' },
+  7: { id: 'M07', title: 'Protokol Komunikasi IoT MQTT', sub: 'Struktur Paket Data Efisien Bandwidth Rendah', isi: 'MQTT (Message Queuing Telemetry Transport) adalah protokol publish/subscribe yang sangat ringan dan efisien, dirancang khusus untuk perangkat keras dengan sumber daya terbatas dan jaringan bandwidth rendah. Paket header MQTT hanya berukuran minimum 2 byte, menjadikannya ideal untuk implementasi IoT pada ESP32 yang mengirimkan data sensor secara periodik ke server broker.' }
+};
+
+/* ═══════════════════════════════════════════════════════════
+   STATE: QUIZ PER MODUL
+═══════════════════════════════════════════════════════════ */
+// Menyimpan state jawaban quiz per modul agar tidak reset saat pindah
+const quizState = {};
+
+/* ═══════════════════════════════════════════════════════════
+   NAVIGATION CONTROLLER
+═══════════════════════════════════════════════════════════ */
+let currentCategory = 'jobsheet';
+let activeJobsheetId = 1;
+let activeMateriId = 1;
+
+function switchCategory(cat) {
+  currentCategory = cat;
+
+  document.getElementById('nav-jobsheet').classList.toggle('active-nav', cat === 'jobsheet');
+  document.getElementById('nav-materi').classList.toggle('active-nav', cat === 'materi');
+
+  const mobBts = ['jobsheet', 'materi'];
+  mobBts.forEach(b => {
+    const el = document.getElementById(`mob-${b}`);
+    if (!el) return;
+    el.className = b === cat
+      ? "flex-1 text-center py-1.5 text-xs font-semibold rounded bg-steel-800 text-volt"
+      : "flex-1 text-center py-1.5 text-xs font-semibold rounded bg-transparent text-steel-400";
+  });
+
+  renderSidebarList();
+
+  if (cat === 'jobsheet') {
+    document.getElementById('sidebarTitle').textContent = "Daftar Modul Jobsheet";
+    document.getElementById('progLabel').textContent = "Penyelesaian Modul";
+    loadJobsheet(activeJobsheetId);
+  } else {
+    document.getElementById('sidebarTitle').textContent = "Daftar Materi Teori";
+    document.getElementById('progLabel').textContent = "Materi Dibaca";
+    loadMateri(activeMateriId);
+  }
+}
+
+function renderSidebarList() {
+  const container = document.getElementById('dynamicList');
+  container.innerHTML = '';
+
+  const dataSource = currentCategory === 'jobsheet' ? jobsheets : materis;
+  const activeId   = currentCategory === 'jobsheet' ? activeJobsheetId : activeMateriId;
+  const clickFn    = currentCategory === 'jobsheet' ? 'loadJobsheet' : 'loadMateri';
+  const prefix     = currentCategory === 'jobsheet' ? 'MOD' : 'MAT';
+
+  Object.keys(dataSource).forEach(key => {
+    const item = dataSource[key];
+    const idNum = parseInt(key);
+    const isActive = idNum === activeId;
+    const div = document.createElement('div');
+    div.className = `menu-item rounded-lg p-3 mb-1 ${isActive ? 'active' : ''}`;
+    div.setAttribute('onclick', `${clickFn}(${idNum})`);
+    div.innerHTML = `
+      <div class="item-num mb-0.5 font-mono text-xs flex items-center justify-between">
+        <span>${prefix}-${String(idNum).padStart(2, '0')}</span>
+        ${isActive ? '<span class="w-1 h-1 rounded-full bg-volt"></span>' : ''}
+      </div>
+      <div class="font-semibold text-sm ${isActive ? 'text-white' : 'text-steel-200'}">${item.title}</div>
+    `;
+    container.appendChild(div);
+  });
+
+  const total = Object.keys(dataSource).length;
+  document.getElementById('progressText').textContent = `${activeId} / ${total}`;
+  document.getElementById('progressBar').style.width = `${(activeId / total) * 100}%`;
+}
+
+function updateSidebarActiveItem(id) {
+  document.querySelectorAll('.menu-item').forEach((el, i) => {
+    el.classList.toggle('active', i + 1 === id);
+  });
+  const total = currentCategory === 'jobsheet' ? Object.keys(jobsheets).length : Object.keys(materis).length;
+  document.getElementById('progressText').textContent = `${id} / ${total}`;
+  document.getElementById('progressBar').style.width = `${(id / total) * 100}%`;
+}
+
+function injectMain(html) {
+  const el = document.getElementById('moduleContent');
+  el.classList.remove('fade-up');
+  void el.offsetWidth;
+  el.classList.add('fade-up');
+  el.innerHTML = html;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RENDER: JOBSHEET (dengan kuis terintegrasi)
+═══════════════════════════════════════════════════════════ */
+function loadJobsheet(id) {
+  activeJobsheetId = id;
+  if (currentCategory !== 'jobsheet') return;
+  updateSidebarActiveItem(id);
+
+  const m = jobsheets[id];
+
+  const tujuanHTML = m.tujuan.map(t => `
+    <li class="flex gap-2 items-start">
+      <svg class="flex-shrink-0 mt-0.5 w-4 h-4 text-volt" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+      <span>${t}</span>
+    </li>`).join('');
+
+  const bahanHTML = m.alatBahan.map(b => `
+    <tr class="border-t border-steel-800">
+      <td class="py-2 pr-4 text-steel-300">${b.nama}</td>
+      <td class="py-2 font-mono text-sm text-volt">${b.jml}</td>
+    </tr>`).join('');
+
+  const langkahHTML = m.langkah.map((l, i) => `
+    <div class="step-card mb-6" data-step="${String(i+1).padStart(2,'0')}">
+      <h4 class="font-semibold text-steel-100 mb-1">${l.judul}</h4>
+      <p class="text-steel-400 text-sm leading-relaxed">${l.isi}</p>
+    </div>`).join('');
+
+  // Kuis HTML
+  const kuisHTML = buildKuisHTML(id, m.kuis);
+
+  injectMain(`
+    <!-- HEADER MODUL -->
+    <div class="mb-8">
+      <div class="flex flex-wrap items-center gap-3 mb-3">
+        <span class="badge ${m.badgeColor}">${m.badge}</span>
+        <span class="badge bg-steel-800 text-steel-400 border border-steel-700">
+          <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          ${m.durasi}
+        </span>
+      </div>
+      <h1 class="font-display text-3xl lg:text-4xl text-white mb-1">Modul ${m.id}: <span class="text-volt">${m.title}</span></h1>
+      <p class="text-steel-400">${m.subtitle}</p>
+    </div>
+
+    <!-- TUJUAN -->
+    <section class="mb-8">
+      <div class="flex items-center gap-2 mb-4">
+        <div class="w-1 h-5 bg-volt rounded-full"></div>
+        <h2 class="font-display text-lg text-white">Tujuan Praktikum</h2>
+      </div>
+      <div class="rounded-xl border border-steel-800 bg-steel-900/60 p-5">
+        <ul class="space-y-2 text-sm text-steel-300">${tujuanHTML}</ul>
+      </div>
+    </section>
+
+    <!-- ALAT BAHAN -->
+    <section class="mb-8">
+      <div class="flex items-center gap-2 mb-4">
+        <div class="w-1 h-5 bg-arc rounded-full"></div>
+        <h2 class="font-display text-lg text-white">Alat &amp; Bahan</h2>
+      </div>
+      <div class="rounded-xl border border-steel-800 bg-steel-900/60 p-5">
+        <table class="w-full text-sm">
+          <thead>
+            <tr>
+              <th class="text-left text-xs font-mono text-steel-500 uppercase tracking-wider pb-2">Komponen</th>
+              <th class="text-left text-xs font-mono text-steel-500 uppercase tracking-wider pb-2">Jumlah</th>
+            </tr>
+          </thead>
+          <tbody>${bahanHTML}</tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- LANGKAH KERJA -->
+    <section class="mb-8">
+      <div class="flex items-center gap-2 mb-4">
+        <div class="w-1 h-5 bg-volt rounded-full"></div>
+        <h2 class="font-display text-lg text-white">Langkah Kerja</h2>
+      </div>
+      <div class="rounded-xl border border-steel-800 bg-steel-900/60 p-6">
+        ${langkahHTML}
+      </div>
+    </section>
+
+    <!-- SIMULATOR -->
+    <section class="mb-8">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <div class="w-1 h-5 bg-green-500 rounded-full"></div>
+          <h2 class="font-display text-lg text-white">Simulator Interaktif</h2>
+        </div>
+        <span class="flex items-center gap-1.5 text-xs font-mono text-green-500">
+          <span class="w-1.5 h-1.5 rounded-full bg-green-500 pulse-dot"></span>Wokwi Live
+        </span>
+      </div>
+      <div class="sim-frame">${m.simulatorSrc}</div>
+    </section>
+
+    <!-- KODE PROGRAM -->
+    <section class="mb-8">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <div class="w-1 h-5 bg-arc rounded-full"></div>
+          <h2 class="font-display text-lg text-white">Kode Program Arduino</h2>
+        </div>
+        <button id="copyBtn" onclick="copyCode()"
+          class="copy-btn flex items-center gap-2 px-4 py-1.5 rounded-lg bg-steel-800 border border-steel-700 text-sm text-steel-300 font-medium hover:bg-arc hover:border-arc hover:text-white transition-all">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          <span id="copyLabel">Copy Code</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-1.5 px-4 py-2.5 bg-steel-900 border border-b-0 border-steel-800 rounded-t-xl">
+        <span class="w-3 h-3 rounded-full bg-red-500/70"></span>
+        <span class="w-3 h-3 rounded-full bg-yellow-500/70"></span>
+        <span class="w-3 h-3 rounded-full bg-green-500/70"></span>
+        <span class="ml-3 text-xs font-mono text-steel-600">sketch_modul${m.id}.ino</span>
+      </div>
+      <div class="code-block rounded-t-none rounded-b-xl border-t-0">${m.kode}</div>
+    </section>
+
+    <!-- KUIS EVALUASI MANDIRI -->
+    ${kuisHTML}
+  `);
+
+  window._currentCodePlain = m.kodePlain;
+  window._currentModuleId  = id;
+
+  // Restore jawaban jika sudah pernah dikerjakan
+  restoreQuizState(id);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   KUIS BUILDER
+═══════════════════════════════════════════════════════════ */
+function buildKuisHTML(moduleId, kuisArr) {
+  const soalHTML = kuisArr.map((k, idx) => {
+    const letters = ['A', 'B', 'C', 'D'];
+    const opsiHTML = k.opts.map((opt, oIdx) => `
+      <div class="quiz-option" id="opt-${moduleId}-${idx}-${oIdx}" onclick="selectOption(${moduleId}, ${idx}, ${oIdx})">
+        <div class="opt-marker">${letters[oIdx]}</div>
+        <span>${opt}</span>
+      </div>`).join('');
+
+    return `
+      <div class="mb-6" id="soal-${moduleId}-${idx}">
+        <div class="flex gap-3 items-start mb-3">
+          <span class="flex-shrink-0 font-mono text-xs text-volt bg-volt/10 border border-volt/20 rounded px-2 py-1">S-${idx+1}</span>
+          <p class="text-sm text-steel-200 font-medium leading-relaxed">${k.q}</p>
+        </div>
+        <div class="space-y-2 pl-9">${opsiHTML}</div>
+      </div>`;
+  }).join('');
+
+  return `
+    <section class="mb-12" id="kuis-section-${moduleId}">
+      <div class="flex items-center justify-between mb-5">
+        <div class="flex items-center gap-2">
+          <div class="w-1 h-5 bg-yellow-500 rounded-full"></div>
+          <h2 class="font-display text-lg text-white">Kuis Evaluasi Mandiri</h2>
+        </div>
+        <span class="badge bg-yellow-900/50 text-yellow-400 border border-yellow-800/50">
+          ${kuisArr.length} Soal
+        </span>
+      </div>
+
+      <div class="rounded-xl border border-steel-800 bg-steel-900/40 p-6">
+        <p class="text-xs font-mono text-steel-500 mb-5">Pilih jawaban yang benar lalu klik Submit. Nilai minimal kelulusan adalah <span class="text-volt">70%</span>.</p>
+
+        <div id="kuis-body-${moduleId}">
+          ${soalHTML}
+        </div>
+
+        <div id="kuis-result-${moduleId}" class="hidden mb-5"></div>
+
+        <div class="flex gap-3">
+          <button onclick="submitKuis(${moduleId})"
+            id="btn-submit-${moduleId}"
+            class="flex-1 bg-volt hover:bg-volt-dark font-display text-white py-2.5 rounded-xl font-bold transition-all tracking-wide text-sm">
+            SUBMIT JAWABAN
+          </button>
+          <button onclick="resetKuis(${moduleId})"
+            id="btn-reset-${moduleId}"
+            class="px-5 bg-steel-800 hover:bg-steel-700 border border-steel-700 text-steel-300 py-2.5 rounded-xl font-semibold transition-all text-sm hidden">
+            Ulangi
+          </button>
+        </div>
+      </div>
+    </section>`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   KUIS LOGIC
+═══════════════════════════════════════════════════════════ */
+function selectOption(moduleId, soalIdx, opsiIdx) {
+  // Jangan bisa ganti jawaban setelah submit
+  if (quizState[moduleId] && quizState[moduleId].submitted) return;
+
+  if (!quizState[moduleId]) quizState[moduleId] = { answers: {}, submitted: false };
+  quizState[moduleId].answers[soalIdx] = opsiIdx;
+
+  // Update tampilan visual option
+  const m = jobsheets[moduleId];
+  m.kuis[soalIdx].opts.forEach((_, oIdx) => {
+    const el = document.getElementById(`opt-${moduleId}-${soalIdx}-${oIdx}`);
+    if (!el) return;
+    el.classList.toggle('selected', oIdx === opsiIdx);
+  });
+}
+
+function submitKuis(moduleId) {
+  if (!quizState[moduleId]) quizState[moduleId] = { answers: {}, submitted: false };
+  const state = quizState[moduleId];
+  const m = jobsheets[moduleId];
+
+  // Validasi semua soal terjawab
+  const unanswered = m.kuis.filter((_, idx) => state.answers[idx] === undefined);
+  if (unanswered.length > 0) {
+    const resBox = document.getElementById(`kuis-result-${moduleId}`);
+    resBox.className = 'mb-5 p-3 rounded-lg bg-yellow-900/30 border border-yellow-700/40 text-yellow-400 text-sm font-medium';
+    resBox.textContent = `⚠ Masih ada ${unanswered.length} soal yang belum dijawab.`;
+    resBox.classList.remove('hidden');
+    return;
+  }
+
+  state.submitted = true;
+
+  // Hitung skor & tampilkan feedback per soal
+  let benar = 0;
+  m.kuis.forEach((k, idx) => {
+    const jawabanUser = state.answers[idx];
+    const isBenar = jawabanUser === k.benar;
+    if (isBenar) benar++;
+
+    // Warnai semua opsi
+    k.opts.forEach((_, oIdx) => {
+      const el = document.getElementById(`opt-${moduleId}-${idx}-${oIdx}`);
+      if (!el) return;
+      el.classList.remove('selected');
+      if (oIdx === k.benar) {
+        el.classList.add('correct');
+      } else if (oIdx === jawabanUser && !isBenar) {
+        el.classList.add('wrong');
+      }
+    });
+  });
+
+  const skor = Math.round((benar / m.kuis.length) * 100);
+  const lulus = skor >= 70;
+
+  const resBox = document.getElementById(`kuis-result-${moduleId}`);
+  resBox.className = `quiz-result-banner ${lulus ? 'pass' : 'fail'} mb-5`;
+  resBox.innerHTML = `
+    <div class="text-3xl">${lulus ? '🎉' : '📝'}</div>
+    <div>
+      <div class="text-base font-bold">${lulus ? 'LULUS!' : 'REMEDIAL'} — Skor: ${skor}%</div>
+      <div class="text-xs font-normal opacity-80 mt-0.5">${benar} dari ${m.kuis.length} jawaban benar. ${lulus ? 'Selamat! Lanjutkan ke modul berikutnya.' : 'Baca ulang materi dan coba lagi.'}</div>
+    </div>`;
+  resBox.classList.remove('hidden');
+
+  // Sembunyikan tombol submit, tampilkan tombol ulangi
+  document.getElementById(`btn-submit-${moduleId}`).classList.add('hidden');
+  document.getElementById(`btn-reset-${moduleId}`).classList.remove('hidden');
+}
+
+function resetKuis(moduleId) {
+  // Hapus state
+  delete quizState[moduleId];
+
+  // Rebuild kuis section saja
+  const section = document.getElementById(`kuis-section-${moduleId}`);
+  if (!section) return;
+
+  const m = jobsheets[moduleId];
+  const tempDiv = document.createElement('div');
+  tempDiv.innerHTML = buildKuisHTML(moduleId, m.kuis);
+  section.replaceWith(tempDiv.firstElementChild);
+}
+
+function restoreQuizState(moduleId) {
+  if (!quizState[moduleId]) return;
+  const state = quizState[moduleId];
+  const m = jobsheets[moduleId];
+
+  // Restore pilihan visual
+  Object.entries(state.answers).forEach(([soalIdx, opsiIdx]) => {
+    const el = document.getElementById(`opt-${moduleId}-${soalIdx}-${opsiIdx}`);
+    if (el) el.classList.add('selected');
+  });
+
+  // Jika sudah submit, tampilkan hasil
+  if (state.submitted) {
+    submitKuis(moduleId);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RENDER: MATERI TEORI
+═══════════════════════════════════════════════════════════ */
+function loadMateri(id) {
+  activeMateriId = id;
+  if (currentCategory !== 'materi') return;
+  updateSidebarActiveItem(id);
+
+  const mat = materis[id];
+  injectMain(`
+    <div class="mb-6">
+      <span class="badge bg-arc border border-arc-dark text-white">Buku Teori</span>
+      <h1 class="font-display text-3xl text-white mt-2">${mat.title}</h1>
+      <p class="text-steel-400 text-sm">${mat.sub}</p>
+    </div>
+    <article class="bg-steel-900/40 border border-steel-800 p-6 rounded-xl leading-relaxed text-steel-300 text-base">
+      <p class="mb-4">${mat.isi}</p>
+      <div class="mt-8 pt-4 border-t border-steel-800 flex justify-between items-center text-xs text-steel-500 font-mono">
+        <span>Kategori: Teori Dasar Mekatronika</span>
+        <span class="text-green-500">✓ Selesai Dibaca</span>
+      </div>
+    </article>
+  `);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   UTILITIES
+═══════════════════════════════════════════════════════════ */
+function copyCode() {
+  const plain = window._currentCodePlain || '';
+  if (!plain) return;
+  navigator.clipboard.writeText(plain).then(() => {
+    const btn = document.getElementById('copyBtn');
+    const lbl = document.getElementById('copyLabel');
+    if (!btn || !lbl) return;
+    btn.classList.add('copied');
+    lbl.textContent = '✓ Disalin!';
+    setTimeout(() => { btn.classList.remove('copied'); lbl.textContent = 'Copy Code'; }, 2000);
+  });
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+}
+
+// INIT
+switchCategory('jobsheet');
+</script>
+</body>
+</html>
